@@ -364,6 +364,7 @@ nobase_dist_datadir_zfs_tests_tests_DATA += \
 	functional/replacement/replacement.cfg \
 	functional/reservation/reservation.cfg \
 	functional/reservation/reservation.shlib \
+	functional/rorw/rorw.kshlib \
 	functional/rsend/dedup_encrypted_zvol.bz2 \
 	functional/rsend/dedup_encrypted_zvol.zsend.bz2 \
 	functional/rsend/dedup.zsend.bz2 \
@@ -1261,6 +1262,19 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zpool_set/user_property_002_neg.ksh \
 	functional/cli_root/zpool_set/zpool_set_features.ksh \
 	functional/cli_root/zpool_set/zpool_set_clear_userprop.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_001_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_002_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_003_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_004_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_005_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_006_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_007_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_008_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_009_pos.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_001_neg.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_003_neg.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_004_neg.ksh \
+	functional/cli_root/zpool_set/zpool_set_readonly_005_neg.ksh \
 	functional/cli_root/zpool_split/cleanup.ksh \
 	functional/cli_root/zpool_split/setup.ksh \
 	functional/cli_root/zpool_split/zpool_split_cliargs.ksh \
@@ -1954,6 +1968,19 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/rootpool/rootpool_003_neg.ksh \
 	functional/rootpool/rootpool_007_pos.ksh \
 	functional/rootpool/setup.ksh \
+	functional/rorw/upgrade_rorw_001.ksh \
+	functional/rorw/upgrade_rorw_002.ksh \
+	functional/rorw/upgrade_rorw_003.ksh \
+	functional/rorw/upgrade_rorw_004.ksh \
+	functional/rorw/upgrade_rorw_007.ksh \
+	functional/rorw/upgrade_rorw_008.ksh \
+	functional/rorw/upgrade_rorw_009.ksh \
+	functional/rorw/upgrade_rorw_010.ksh \
+	functional/rorw/upgrade_rorw_011.ksh \
+	functional/rorw/upgrade_rorw_012.ksh \
+	functional/rorw/upgrade_rorw_013.ksh \
+	functional/rorw/upgrade_rorw_014.ksh \
+	functional/rorw/upgrade_rorw_015.ksh \
 	functional/rsend/cleanup.ksh \
 	functional/rsend/recv_dedup_encrypted_zvol.ksh \
 	functional/rsend/recv_dedup.ksh \
