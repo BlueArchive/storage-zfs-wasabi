@@ -4079,7 +4079,7 @@ out:
 boolean_t
 spa_mmp_remote_host_activity(spa_t *spa)
 {
-	ASSERT(spa_multihost(spa) && spa_suspended(spa));
+	ASSERT(spa_multihost(spa));
 
 	nvlist_t *best_label;
 	uberblock_t best_ub;
@@ -5926,6 +5926,8 @@ spa_load_impl(spa_t *spa, spa_import_type_t type, const char **ereport)
 	    spa->spa_load_max_txg == UINT64_MAX)) {
 		spa_load_writeable(spa, checkpoint_rewind, update_config_cache,
 		    B_FALSE);
+	} else if (spa->spa_load_state == SPA_LOAD_IMPORT) {
+		mmp_thread_start(spa);
 	}
 	zio_handle_import_delay(spa, gethrtime() - load_start);
 
@@ -6372,19 +6374,30 @@ spa_rollback_log_sm_data(spa_t *spa)
 int
 spa_make_writeable(spa_t *spa)
 {
+	int error = 0;
+
 	uberblock_t ub;
 	nvlist_t *label;
-	int error;
 	vdev_uberblock_load(spa->spa_root_vdev, &ub, &label);
-	if (ub.ub_txg != spa->spa_uberblock.ub_txg) {
+	if (ub.ub_txg != spa->spa_uberblock.ub_txg ||
+	    ub.ub_timestamp != spa->spa_uberblock.ub_timestamp) {
 		make_writeable_failed(spa, "newer uberblock detected: "
-		    "txg %llu (had %llu)", (u_longlong_t)ub.ub_txg,
-		    (u_longlong_t)spa->spa_uberblock.ub_txg);
+		    "txg %llu @ %llu (had %llu %llu)", (u_longlong_t)ub.ub_txg,
+		    (u_longlong_t)ub.ub_timestamp,
+		    (u_longlong_t)spa->spa_uberblock.ub_txg,
+		    (u_longlong_t)spa->spa_uberblock.ub_timestamp);
 		error = SET_ERROR(EREMOTEIO);
 		nvlist_free(label);
 		goto err2;
 	}
 	nvlist_free(label);
+
+	if (spa_multihost(spa)) {
+		error = spa_activity_check(spa, &spa->spa_uberblock,
+		    spa->spa_config, B_TRUE);
+	}
+	if (error != 0)
+		goto err2;
 
 	/*
 	 * Imported read-write, then switched to read-only in this session.
@@ -6463,6 +6476,7 @@ spa_make_writeable(spa_t *spa)
 	spa_config_exit(spa, SCL_STATE_ALL, spa);
 	spa_config_enter(spa, SCL_STATE_ALL | SCL_CONFIG, spa, RW_READER);
 	mutex_exit(&spa_namespace_lock);
+	mmp_thread_stop(spa);
 	spa_load_writeable(spa, B_FALSE, B_FALSE, B_TRUE);
 
 	/*
@@ -7485,15 +7499,15 @@ spa_import(char *pool, nvlist_t *config, nvlist_t *props, uint64_t flags)
 		 * Update the config cache to include the newly-imported pool.
 		 */
 		spa_config_update(spa, SPA_CONFIG_UPDATE_POOL);
+
+		/*
+		 * It's possible that the pool was expanded while it was
+		 * exported. We kick off an async task to handle this for us.
+		 */
+		spa_async_request(spa, SPA_ASYNC_AUTOEXPAND);
+
+		spa_history_log_version(spa, "import", NULL);
 	}
-
-	/*
-	 * It's possible that the pool was expanded while it was exported.
-	 * We kick off an async task to handle this for us.
-	 */
-	spa_async_request(spa, SPA_ASYNC_AUTOEXPAND);
-
-	spa_history_log_version(spa, "import", NULL);
 
 	spa_event_notify(spa, NULL, NULL, ESC_ZFS_POOL_IMPORT);
 

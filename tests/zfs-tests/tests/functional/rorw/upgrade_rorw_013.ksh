@@ -75,6 +75,9 @@ function cleanup
 		zfs set sharenfs=off "$shared_fs" || true
 		zfs unshare "$shared_fs" 2>/dev/null
 	fi
+    # heavy hammer to force nfs to refresh its state
+    sudo /usr/bin/systemctl restart nfs-server
+	zpool sync $RORW_POOL
 	rorw_cleanup
 }
 
@@ -90,6 +93,7 @@ typeset local_mnt="$(rorw_mnt_dir 1)"
 log_must zfs set sharenfs=on "$shared_fs"
 log_must is_shared "$shared_fs"
 
+log_must chmod -R go+w "$local_mnt"
 log_must mkdir -p "$nfs_mnt"
 if ! mount -t nfs -o vers=3,soft,timeo=30 "127.0.0.1:$local_mnt" \
     "$nfs_mnt"; then
@@ -119,6 +123,7 @@ log_must test "$(cat "$local_mnt/local-after-upgrade")" == "$RORW_CONTENT_RW"
 log_must umount -f "$nfs_mnt"
 nfs_mounted=0
 log_must zfs set sharenfs=off "$shared_fs"
+log_mustnot is_shared "$shared_fs"
 shared_fs=""
 
 log_pass "Filesystem successfully upgraded from ro to rw while NFS mounted"
