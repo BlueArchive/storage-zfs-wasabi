@@ -10,7 +10,7 @@ set -eu
 export DEBIAN_FRONTEND="noninteractive"
 sudo apt-get -y update
 sudo apt-get install -y axel cloud-image-utils daemonize guestfs-tools \
-  virt-manager linux-modules-extra-$(uname -r) zfsutils-linux
+  virt-manager "linux-modules-extra-$(uname -r)" zfsutils-linux
 
 # generate ssh keys
 rm -f ~/.ssh/id_ed25519
@@ -89,7 +89,10 @@ sudo zpool create -f -o ashift=12 zpool "$SSD1" "$SSD2" -O relatime=off \
   -O atime=off -O xattr=sa -O compression=lz4 -O sync=disabled \
   -O redundant_metadata=most -O mountpoint=/mnt/tests
 
-# no need for some scheduler
-for i in /sys/block/s*/queue/scheduler; do
-  echo "none" | sudo tee $i
+# Some runners have only NVMe/loop devices or no tunable schedulers.
+for i in /sys/block/*/queue/scheduler; do
+  [ -f "$i" ] || continue
+  if grep -qw none "$i"; then
+    echo "none" | sudo tee "$i"
+  fi
 done
