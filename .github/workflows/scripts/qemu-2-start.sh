@@ -64,7 +64,8 @@ case "$OS" in
   fedora41)
     OSNAME="Fedora 41"
     OSv="fedora-unknown"
-    URL="https://download.fedoraproject.org/pub/fedora/linux/releases/41/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-41-1.4.x86_64.qcow2"
+    # This release image is retained in Fedora's archive.
+    URL="https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/41/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-41-1.4.x86_64.qcow2"
     ;;
   fedora42)
     OSNAME="Fedora 42"
