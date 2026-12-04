@@ -89,7 +89,8 @@ jobs:
         # FreeBSD Stable:  freebsd13-4s, freebsd14-2s
         # FreeBSD Current: freebsd15-0c
         os: ${{ fromJson(needs.test-config.outputs.test_os) }}
-    runs-on: ubuntu-24.04
+    # Use a host with matching kernel packages; guest OS coverage is unchanged.
+    runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v4
       with:

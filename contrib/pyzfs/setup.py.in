@@ -16,7 +16,10 @@
 from setuptools import setup, find_packages
 import os.path
 
-srcdir = "@abs_top_srcdir@/contrib/pyzfs"
+srcdir = os.path.join(
+    "@abs_top_srcdir@",
+    "contrib/pyzfs",
+)
 
 setup(
     name="pyzfs",
