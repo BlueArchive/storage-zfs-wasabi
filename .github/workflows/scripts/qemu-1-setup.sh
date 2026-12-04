@@ -22,7 +22,10 @@ sudo systemctl stop multipathd.socket
 
 # remove default swapfile and /mnt
 sudo swapoff -a
-sudo umount -l /mnt
+# Some runner images leave the resource disk unmounted.
+if mountpoint -q /mnt; then
+  sudo umount -l /mnt
+fi
 DISK="/dev/disk/cloud/azure_resource-part1"
 sudo sed -e "s|^$DISK.*||g" -i /etc/fstab
 sudo wipefs -aq $DISK

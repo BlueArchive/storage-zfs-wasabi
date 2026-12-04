@@ -97,7 +97,8 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
 
     - name: Setup QEMU
-      timeout-minutes: 10
+      # Package downloads can exceed 10 minutes on slower mirrors.
+      timeout-minutes: 30
       run: .github/workflows/scripts/qemu-1-setup.sh
 
     - name: Start build machine
