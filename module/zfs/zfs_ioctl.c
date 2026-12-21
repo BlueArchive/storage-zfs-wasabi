@@ -1586,10 +1586,13 @@ zfs_ioc_pool_export(zfs_cmd_t *zc)
 
 	zfs_log_history(zc);
 	int error = spa_open(zc->zc_name, &spa, FTAG);
+	if (error != 0)
+		return (error);
+
 	if (spa_suspended(spa)) {
-		if (spa_writeable(spa))
+		if (spa_writeable(spa)) {
 			error = SET_ERROR(EAGAIN);
-		else {
+		} else {
 			/*
 			 * Resume any suspended I/Os.
 			 */
