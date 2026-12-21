@@ -1580,12 +1580,30 @@ zfs_ioc_pool_import(zfs_cmd_t *zc)
 static int
 zfs_ioc_pool_export(zfs_cmd_t *zc)
 {
-	int error;
 	boolean_t force = (boolean_t)zc->zc_cookie;
 	boolean_t hardforce = (boolean_t)zc->zc_guid;
+	spa_t *spa;
 
 	zfs_log_history(zc);
-	error = spa_export(zc->zc_name, NULL, force, hardforce);
+	int error = spa_open(zc->zc_name, &spa, FTAG);
+	if (error != 0)
+		return (error);
+
+	if (spa_suspended(spa)) {
+		if (spa_writeable(spa)) {
+			error = SET_ERROR(EAGAIN);
+		} else {
+			/*
+			 * Resume any suspended I/Os.
+			 */
+			if (zio_resume(spa) != 0)
+				error = SET_ERROR(EIO);
+		}
+	}
+
+	spa_close(spa, FTAG);
+	if (error == 0)
+		error = spa_export(zc->zc_name, NULL, force, hardforce);
 
 	return (error);
 }
@@ -3106,6 +3124,18 @@ zfs_ioc_pool_set_props(zfs_cmd_t *zc)
 		return (error);
 	}
 
+	/*
+	 * If the pool is readonly and we are changing any property besides the
+	 * readonly property, return an error.
+	 */
+	if (!spa_writeable(spa) &&
+	    !(pair != NULL && strcmp(nvpair_name(pair),
+	    zpool_prop_to_name(ZPOOL_PROP_READONLY)) == 0 &&
+	    nvlist_next_nvpair(props, pair) == NULL)) {
+		spa_close(spa, FTAG);
+		nvlist_free(props);
+		return (SET_ERROR(EROFS));
+	}
 	error = spa_prop_set(spa, props);
 
 	nvlist_free(props);
@@ -7561,7 +7591,7 @@ zfs_ioctl_init(void)
 
 	zfs_ioctl_register("scrub", ZFS_IOC_POOL_SCRUB,
 	    zfs_ioc_pool_scrub, zfs_secpolicy_config, POOL_NAME,
-	    POOL_CHECK_NONE, B_TRUE, B_TRUE,
+	    POOL_CHECK_SUSPENDED | POOL_CHECK_READONLY, B_TRUE, B_TRUE,
 	    zfs_keys_pool_scrub, ARRAY_SIZE(zfs_keys_pool_scrub));
 
 	zfs_ioctl_register("get_props", ZFS_IOC_POOL_GET_PROPS,
@@ -7599,8 +7629,9 @@ zfs_ioctl_init(void)
 	    zfs_ioc_vdev_setpath);
 	zfs_ioctl_register_pool_modify(ZFS_IOC_VDEV_SETFRU,
 	    zfs_ioc_vdev_setfru);
-	zfs_ioctl_register_pool_modify(ZFS_IOC_POOL_SET_PROPS,
-	    zfs_ioc_pool_set_props);
+	zfs_ioctl_register_pool(ZFS_IOC_POOL_SET_PROPS,
+	    zfs_ioc_pool_set_props, zfs_secpolicy_config, B_TRUE,
+	    POOL_CHECK_SUSPENDED);
 	zfs_ioctl_register_pool_modify(ZFS_IOC_VDEV_SPLIT,
 	    zfs_ioc_vdev_split);
 	zfs_ioctl_register_pool_modify(ZFS_IOC_POOL_REGUID,
@@ -7625,7 +7656,7 @@ zfs_ioctl_init(void)
 	zfs_ioctl_register_pool(ZFS_IOC_POOL_DESTROY, zfs_ioc_pool_destroy,
 	    zfs_secpolicy_config, B_FALSE, POOL_CHECK_SUSPENDED);
 	zfs_ioctl_register_pool(ZFS_IOC_POOL_EXPORT, zfs_ioc_pool_export,
-	    zfs_secpolicy_config, B_FALSE, POOL_CHECK_SUSPENDED);
+	    zfs_secpolicy_config, B_FALSE, POOL_CHECK_NONE);
 
 	zfs_ioctl_register_pool(ZFS_IOC_POOL_STATS, zfs_ioc_pool_stats,
 	    zfs_secpolicy_read, B_FALSE, POOL_CHECK_NONE);
