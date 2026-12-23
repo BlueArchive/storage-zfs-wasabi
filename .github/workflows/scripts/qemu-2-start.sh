@@ -246,7 +246,8 @@ if [ -n "$FREEBSD_IMAGE_URL" ]; then
     sleep 2
   done
 
-  ssh -o BatchMode=yes root@vm0 +    'env ASSUME_ALWAYS_YES=yes pkg install -y bash sudo ca_root_nss net/cloud-init'
+  ssh -o BatchMode=yes root@vm0 \
+    'env ASSUME_ALWAYS_YES=yes pkg install -y bash sudo ca_root_nss net/cloud-init'
   ssh root@vm0 'sysrc cloudinit_enable=YES &&
     pw add user zfs -m -w no -s /usr/local/bin/bash &&
     install -d -m 700 -o zfs -g zfs /home/zfs/.ssh &&
