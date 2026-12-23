@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 ######################################################################
 # 3) Wait for VM to boot from previous step and launch dependencies
 #    script on it.
@@ -6,6 +8,8 @@
 # $2: (optional) Experimental kernel version to install on fedora,
 #     like "6.14".
 ######################################################################
+
+set -e
 
 .github/workflows/scripts/qemu-wait-for-vm.sh vm0
 
@@ -20,9 +24,9 @@ if [ -n "${2:-}" ] ; then
 fi
 
 scp .github/workflows/scripts/qemu-3-deps-vm.sh zfs@vm0:qemu-3-deps-vm.sh
-PID=`pidof /usr/bin/qemu-system-x86_64`
+PID=$(pidof /usr/bin/qemu-system-x86_64)
 ssh zfs@vm0 '$HOME/qemu-3-deps-vm.sh' "$@"
 # wait for poweroff to succeed
-tail --pid=$PID -f /dev/null
+tail --pid="$PID" -f /dev/null
 sleep 5 # avoid this: "error: Domain is already active"
-rm -f $HOME/.ssh/known_hosts
+rm -f "$HOME/.ssh/known_hosts"

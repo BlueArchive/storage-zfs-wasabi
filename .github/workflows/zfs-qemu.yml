@@ -39,8 +39,8 @@ jobs:
       - name: Generate OS config and CI type
         id: os
         run: |
-          FULL_OS='["almalinux8", "almalinux9", "almalinux10", "debian11", "debian12", "fedora41", "fedora42", "freebsd13-4r", "freebsd14-2s", "freebsd15-0c", "ubuntu22", "ubuntu24"]'
-          QUICK_OS='["almalinux8", "almalinux9", "almalinux10", "debian12", "fedora42", "freebsd14-2r", "ubuntu24"]'
+          FULL_OS='["almalinux8", "almalinux9", "almalinux10", "debian11", "debian12", "fedora41", "fedora42", "freebsd14-5r", "freebsd14-5s", "freebsd15-2r", "ubuntu22", "ubuntu24"]'
+          QUICK_OS='["almalinux8", "almalinux9", "almalinux10", "debian12", "fedora42", "freebsd14-5r", "ubuntu24"]'
           # determine CI type when running on PR
           ci_type="full"
           if ${{ github.event_name == 'pull_request' }}; then
@@ -84,10 +84,6 @@ jobs:
         # rhl:     almalinux8, almalinux9, centos-stream9, fedora41
         # debian:  debian11, debian12, ubuntu22, ubuntu24
         # misc:    archlinux, tumbleweed
-        # FreeBSD variants of 2024-12:
-        # FreeBSD Release: freebsd13-4r, freebsd14-2r
-        # FreeBSD Stable:  freebsd13-4s, freebsd14-2s
-        # FreeBSD Current: freebsd15-0c
         os: ${{ fromJson(needs.test-config.outputs.test_os) }}
     # Use a host with matching kernel packages; guest OS coverage is unchanged.
     runs-on: ubuntu-22.04
@@ -102,7 +98,7 @@ jobs:
       run: .github/workflows/scripts/qemu-1-setup.sh
 
     - name: Start build machine
-      timeout-minutes: 10
+      timeout-minutes: ${{ startsWith(matrix.os, 'freebsd') && 20 || 10 }}
       run: .github/workflows/scripts/qemu-2-start.sh ${{ matrix.os }}
 
     - name: Install dependencies
@@ -114,6 +110,7 @@ jobs:
       run: .github/workflows/scripts/qemu-4-build.sh --poweroff --enable-debug ${{ matrix.os }}
 
     - name: Setup testing machines
+      id: test-vms
       timeout-minutes: 5
       run: .github/workflows/scripts/qemu-5-setup.sh
 
@@ -126,7 +123,7 @@ jobs:
     - name: Prepare artifacts
       if: always()
       timeout-minutes: 10
-      run: .github/workflows/scripts/qemu-7-prepare.sh
+      run: .github/workflows/scripts/qemu-7-prepare.sh "${{ steps.test-vms.outcome }}"
 
     - uses: actions/upload-artifact@v4
       id: artifact-upload
@@ -137,7 +134,7 @@ jobs:
         if-no-files-found: ignore
 
     - name: Test Summary
-      if: always()
+      if: always() && steps.test-vms.outcome == 'success'
       run: .github/workflows/scripts/qemu-8-summary.sh '${{ steps.artifact-upload.outputs.artifact-url }}'
 
   cleanup:

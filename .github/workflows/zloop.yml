@@ -56,7 +56,11 @@ jobs:
     - name: Gdb log
       if: failure()
       run: |
-        sed -n '/Backtraces (full)/q;p' $TEST_DIR/*/ztest.gdb
+        for log in "$TEST_DIR"/*/ztest.gdb; do
+          if [ -f "$log" ]; then
+            sed -n '/Backtraces (full)/q;p' "$log"
+          fi
+        done
     - name: Zdb log
       if: failure()
       run: |

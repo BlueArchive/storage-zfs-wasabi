@@ -11,14 +11,15 @@ BASE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 
 # read our defined variables
 cd /var/tmp
+test -f env.txt || exit 0
 source env.txt
 
 mkdir -p $RESPATH
 
-# check if building the module has failed
-if [ -z ${VMs:-} ]; then
+# If an earlier step failed, preserve host logs without contacting test VMs.
+if [ "$1" != success ]; then
   cd $RESPATH
-  echo ":exclamation: ZFS module didn't build successfully :exclamation:" \
+  echo ":exclamation: The workflow stopped before the test VMs were ready." \
     | tee summary.txt | tee /tmp/summary.txt
   cp /var/tmp/*.txt .
   tar cf /tmp/qemu-$OS.tar -C $RESPATH -h . || true

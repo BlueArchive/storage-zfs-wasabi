@@ -27,6 +27,12 @@ function archlinux() {
 function debian() {
   export DEBIAN_FRONTEND="noninteractive"
 
+  if [ "$1" = debian11 ]; then
+    # Bullseye's security packages moved to the Debian archive.
+    sudo sed -i -E '/bullseye-security/s@(security.debian.org|deb.debian.org)/debian-security@archive.debian.org/debian-security@' \
+      /etc/apt/sources.list
+  fi
+
   echo "##[group]Running apt-get update+upgrade"
   sudo apt-get update -y
   sudo apt-get upgrade -y
@@ -52,22 +58,31 @@ function freebsd() {
   echo "##[group]Install Development Tools"
   sudo pkg install -y autoconf automake autotools base64 checkbashisms fio \
     gdb gettext gettext-runtime git gmake gsed jq ksh93 lcov libtool lscpu \
-    pkgconf python python3 pamtester pamtester qemu-guest-agent rsync xxhash
-  sudo pkg install -xy \
-    '^samba4[[:digit:]]+$' \
-    '^py3[[:digit:]]+-cffi$' \
-    '^py3[[:digit:]]+-sysctl$' \
-    '^py3[[:digit:]]+-setuptools$' \
-    '^py3[[:digit:]]+-packaging$'
+    pkgconf python3 pamtester qemu-guest-agent rsync xxhash
+  sudo pkg install -xy '^samba4[[:digit:]]+$'
+
+  # Match the modules to python3, which is the interpreter configure uses.
+  local python_pkg
+  python_pkg=$(python3 -c 'import sys; print("py%d%d" % sys.version_info[:2])')
+  sudo pkg install -y "$python_pkg-cffi" "$python_pkg-sysctl" \
+    "$python_pkg-setuptools" "$python_pkg-packaging"
+  python3 -c 'import cffi, packaging, setuptools, sysctl'
   echo "##[endgroup]"
 }
 
 # common packages for: almalinux, centos, redhat
 function rhel() {
+  local kernel_devel="${1:-kernel-devel}"
+  local -a update_options=(--setopt=fastestmirror=1 --refresh)
+  if [ "$kernel_devel" != kernel-devel ]; then
+    update_options+=(--exclude=kernel --exclude=kernel-core
+      '--exclude=kernel-modules*' '--exclude=kernel-devel*')
+  fi
+
   echo "##[group]Running dnf update"
   echo "max_parallel_downloads=10" | sudo -E tee -a /etc/dnf/dnf.conf
   sudo dnf clean all
-  sudo dnf update -y --setopt=fastestmirror=1 --refresh
+  sudo dnf update -y "${update_options[@]}"
   echo "##[endgroup]"
 
   echo "##[group]Install Development Tools"
@@ -85,7 +100,7 @@ function rhel() {
     ncompress libselinux-devel libtirpc-devel libtool libudev-devel \
     libuuid-devel lsscsi mdadm nfs-utils openssl-devel pam-devel pamtester \
     parted perf python3 python3-cffi python3-devel python3-packaging \
-    kernel-devel python3-setuptools qemu-guest-agent rng-tools rpcgen \
+    "$kernel_devel" python3-setuptools qemu-guest-agent rng-tools rpcgen \
     rpm-build rsync samba sysstat systemd watchdog wget xfsprogs-devel xxhash \
     zlib-devel
   echo "##[endgroup]"
@@ -143,13 +158,19 @@ case "$1" in
     ;;
   debian*)
     echo 'debconf debconf/frontend select Noninteractive' | sudo debconf-set-selections
-    debian
+    debian "$1"
     echo "##[group]Install Debian specific"
     sudo apt-get install -yq linux-perf dh-sequence-dkms
     echo "##[endgroup]"
     ;;
   fedora*)
-    rhel
+    if [ -n "${2:-}" ]; then
+      rhel
+    else
+      # Use the release kernel from the cloud image. Fedora updates now
+      # install kernels beyond the supported range in META.
+      rhel "kernel-devel-$(uname -r)"
+    fi
     sudo dnf install -y libunwind-devel
 
     # Fedora 42+ moves /usr/bin/script from 'util-linux' to 'util-linux-script'
@@ -167,7 +188,7 @@ case "$1" in
     tumbleweed
     ;;
   ubuntu*)
-    debian
+    debian "$1"
     echo "##[group]Install Ubuntu specific"
     sudo apt-get install -yq linux-tools-common libtirpc-dev \
       linux-modules-extra-$(uname -r)

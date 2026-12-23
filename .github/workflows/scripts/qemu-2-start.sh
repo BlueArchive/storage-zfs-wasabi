@@ -4,7 +4,7 @@
 # 2) start qemu with some operating system, init via cloud-init
 ######################################################################
 
-set -eu
+set -euo pipefail
 
 # short name used in zfs-qemu.yml
 OS="$1"
@@ -12,10 +12,8 @@ OS="$1"
 # OS variant (virt-install --os-variant list)
 OSv=$OS
 
-# compressed with .zst extension
-REPO="https://github.com/mcmilk/openzfs-freebsd-images"
-FREEBSD="$REPO/releases/download/v2025-04-13"
-URLzs=""
+FREEBSD_IMAGE_URL=""
+FREEBSD_SRC_URL=""
 
 # Ubuntu mirrors
 UBMIRROR="https://cloud-images.ubuntu.com"
@@ -72,50 +70,18 @@ case "$OS" in
     OSv="fedora-unknown"
     URL="https://download.fedoraproject.org/pub/fedora/linux/releases/42/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-42-1.1.x86_64.qcow2"
     ;;
-  freebsd13-4r)
-    OSNAME="FreeBSD 13.4-RELEASE"
-    OSv="freebsd13.0"
-    URLzs="$FREEBSD/amd64-freebsd-13.4-RELEASE.qcow2.zst"
-    BASH="/usr/local/bin/bash"
-    NIC="rtl8139"
-    ;;
-  freebsd13-5r)
-    OSNAME="FreeBSD 13.5-RELEASE"
-    OSv="freebsd13.0"
-    URLzs="$FREEBSD/amd64-freebsd-13.5-RELEASE.qcow2.zst"
-    BASH="/usr/local/bin/bash"
-    NIC="rtl8139"
-    ;;
-  freebsd14-1r)
-    OSNAME="FreeBSD 14.1-RELEASE"
+  freebsd14-5r|freebsd14-5s|freebsd15-2r)
+    channel=releases
+    case "$OS" in
+      freebsd14-5r) release=14.5-RELEASE ;;
+      freebsd14-5s) release=14.5-STABLE; channel=snapshots ;;
+      freebsd15-2r) release=15.2-RELEASE ;;
+    esac
+    OSNAME="FreeBSD $release"
     OSv="freebsd14.0"
-    URLzs="$FREEBSD/amd64-freebsd-14.1-RELEASE.qcow2.zst"
-    BASH="/usr/local/bin/bash"
-    ;;
-  freebsd14-2r)
-    OSNAME="FreeBSD 14.2-RELEASE"
-    OSv="freebsd14.0"
-    URLzs="$FREEBSD/amd64-freebsd-14.2-RELEASE.qcow2.zst"
-    BASH="/usr/local/bin/bash"
-    ;;
-  freebsd13-5s)
-    OSNAME="FreeBSD 13.5-STABLE"
-    OSv="freebsd13.0"
-    URLzs="$FREEBSD/amd64-freebsd-13.5-STABLE.qcow2.zst"
-    BASH="/usr/local/bin/bash"
-    NIC="rtl8139"
-    ;;
-  freebsd14-2s)
-    OSNAME="FreeBSD 14.2-STABLE"
-    OSv="freebsd14.0"
-    URLzs="$FREEBSD/amd64-freebsd-14.2-STABLE.qcow2.zst"
-    BASH="/usr/local/bin/bash"
-    ;;
-  freebsd15-0c)
-    OSNAME="FreeBSD 15.0-CURRENT"
-    OSv="freebsd14.0"
-    URLzs="$FREEBSD/amd64-freebsd-15.0-CURRENT.qcow2.zst"
-    BASH="/usr/local/bin/bash"
+    mirror="https://download.freebsd.org/$channel"
+    FREEBSD_IMAGE_URL="$mirror/CI-IMAGES/$release/amd64/Latest/FreeBSD-$release-amd64-BASIC-CI-ufs.raw.xz"
+    FREEBSD_SRC_URL="$mirror/amd64/$release/src.txz"
     ;;
   tumbleweed)
     OSNAME="openSUSE Tumbleweed"
@@ -146,7 +112,6 @@ echo "ENV=$ENV" >> $ENV
 # result path
 echo 'RESPATH="/var/tmp/test_results"' >> $ENV
 
-# FreeBSD 13 has problems with: e1000 and virtio
 echo "NIC=$NIC" >> $ENV
 
 # freebsd15 -> used in zfs-qemu.yml
@@ -169,14 +134,14 @@ echo "CPU=\"$CPU\"" >> $ENV
 sudo mkdir -p "/mnt/tests"
 sudo chown -R $(whoami) /mnt/tests
 
-# we are downloading via axel, curl and wget are mostly slower and
-# require more return value checking
-IMG="/mnt/tests/cloudimg.qcow2"
-if [ ! -z "$URLzs" ]; then
-  echo "Loading image $URLzs ..."
-  time axel -q -o "$IMG.zst" "$URLzs"
-  zstd -q -d --rm "$IMG.zst"
+if [ -n "$FREEBSD_IMAGE_URL" ]; then
+  IMG="/mnt/tests/freebsd.raw.xz"
+  KSRC="/mnt/tests/freebsd-src.txz"
+  echo "Loading image $FREEBSD_IMAGE_URL ..."
+  curl --fail --location --silent --show-error --retry 3 -o "$IMG" "$FREEBSD_IMAGE_URL"
+  curl --fail --location --silent --show-error --retry 3 -o "$KSRC" "$FREEBSD_SRC_URL"
 else
+  IMG="/mnt/tests/cloudimg.qcow2"
   echo "Loading image $URL ..."
   time axel -q -o "$IMG" "$URL"
 fi
@@ -186,11 +151,28 @@ FORMAT="raw"
 sudo zfs create -ps -b 64k -V 80g zpool/openzfs
 while true; do test -b $DISK && break; sleep 1; done
 echo "Importing VM image to zvol..."
-sudo qemu-img dd -f qcow2 -O raw if=$IMG of=$DISK bs=4M
-rm -f $IMG
+if [ -n "$FREEBSD_IMAGE_URL" ]; then
+  xz -dc "$IMG" | sudo dd of="$DISK" bs=4M
+else
+  sudo qemu-img dd -f qcow2 -O raw if="$IMG" of="$DISK" bs=4M
+fi
+rm -f "$IMG"
 
 PUBKEY=$(cat ~/.ssh/id_ed25519.pub)
-cat <<EOF > /tmp/user-data
+if [ -n "$FREEBSD_IMAGE_URL" ]; then
+  cat <<EOF > /tmp/user-data
+#cloud-config
+
+hostname: $OS
+disable_root: false
+ssh_pwauth: false
+users:
+  - name: root
+    ssh_authorized_keys:
+      - $PUBKEY
+EOF
+else
+  cat <<EOF > /tmp/user-data
 #cloud-config
 
 fqdn: $OS
@@ -209,6 +191,7 @@ growpart:
   devices: ['/']
   ignore_growroot_disabled: false
 EOF
+fi
 
 sudo virsh net-update default add ip-dhcp-host \
   "<host mac='52:54:00:83:79:00' ip='192.168.122.10'/>" --live --config
@@ -228,7 +211,7 @@ sudo virt-install \
   --import --noautoconsole >/dev/null
 
 # enable KSM on Linux
-if [ ${OS:0:7} != "freebsd" ]; then
+if [ -z "$FREEBSD_IMAGE_URL" ]; then
   sudo virsh dommemstat --domain "openzfs" --period 5
   sudo virsh node-memory-tune 100 50 1
   echo 1 | sudo tee /sys/kernel/mm/ksm/run > /dev/null
@@ -253,3 +236,26 @@ StrictHostKeyChecking no
 # small timeout, used in while loops later
 ConnectTimeout 1
 EOF
+
+if [ -n "$FREEBSD_IMAGE_URL" ]; then
+  # Bootstrap the guest with key-only access on the private QEMU network.
+  for attempt in {1..45}; do
+    if ssh -o BatchMode=yes root@vm0 true 2>/dev/null; then
+      break
+    fi
+    sleep 2
+  done
+
+  ssh -o BatchMode=yes root@vm0 +    'env ASSUME_ALWAYS_YES=yes pkg install -y bash sudo ca_root_nss net/cloud-init'
+  ssh root@vm0 'sysrc cloudinit_enable=YES &&
+    pw add user zfs -m -w no -s /usr/local/bin/bash &&
+    install -d -m 700 -o zfs -g zfs /home/zfs/.ssh &&
+    printf "%s\n" "zfs ALL=(ALL:ALL) NOPASSWD: ALL" >> /usr/local/etc/sudoers'
+  scp ~/.ssh/id_ed25519.pub root@vm0:/home/zfs/.ssh/authorized_keys
+  scp "$KSRC" root@vm0:/tmp/src.txz
+  ssh root@vm0 'chown zfs:zfs /home/zfs/.ssh/authorized_keys &&
+    chmod 600 /home/zfs/.ssh/authorized_keys &&
+    tar -C / -xf /tmp/src.txz &&
+    rm /tmp/src.txz'
+  rm -f "$KSRC"
+fi

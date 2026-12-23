@@ -33,6 +33,10 @@ sudo zfs snapshot zpool/openzfs@now
 
 # setup the testing vm's
 PUBKEY=$(cat ~/.ssh/id_ed25519.pub)
+GUEST_SHELL="$BASH"
+if [[ "$OS" == freebsd* ]]; then
+  GUEST_SHELL="/usr/local/bin/bash"
+fi
 
 # start testing VMs
 for ((i=1; i<=VMs; i++)); do
@@ -49,10 +53,10 @@ fqdn: vm$i
 
 users:
 - name: root
-  shell: $BASH
+  shell: $GUEST_SHELL
 - name: zfs
   sudo: ALL=(ALL) NOPASSWD:ALL
-  shell: $BASH
+  shell: $GUEST_SHELL
   ssh_authorized_keys:
     - $PUBKEY
 
