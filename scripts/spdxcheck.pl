@@ -98,6 +98,7 @@ my $tagged_patterns = q(
 	# Misc items that have clear licensing info but aren't easily matched,
 	# or are the first of a class that we aren't ready to match yet.
 	config/ax_code_coverage.m4
+	config/kernel-dentry-alias.m4
 	configure.ac
 	module/lua/README.zfs
 	scripts/kmodtool

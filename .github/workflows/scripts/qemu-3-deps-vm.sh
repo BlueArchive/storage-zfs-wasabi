@@ -72,28 +72,30 @@ function freebsd() {
 
 # common packages for: almalinux, centos, redhat
 function rhel() {
-  local kernel_devel="${1:-kernel-devel}"
-  local -a update_options=(--setopt=fastestmirror=1 --refresh)
-  if [ "$kernel_devel" != kernel-devel ]; then
-    update_options+=(--exclude=kernel --exclude=kernel-core
-      '--exclude=kernel-modules*' '--exclude=kernel-devel*')
+  local kernel_devel=kernel-devel
+  local -a dnf_options=(-y)
+  if [ -n "${1:-}" ]; then
+    # DKMS requires kernel-devel-matched. Keep the release version available
+    # while excluding newer kernel packages from the development-tool setup.
+    kernel_devel="kernel-devel-matched-$1"
+    dnf_options+=('--setopt=updates.excludepkgs=kernel,kernel-core,kernel-modules*,kernel-devel*')
   fi
 
   echo "##[group]Running dnf update"
   echo "max_parallel_downloads=10" | sudo -E tee -a /etc/dnf/dnf.conf
   sudo dnf clean all
-  sudo dnf update -y "${update_options[@]}"
+  sudo dnf update --setopt=fastestmirror=1 --refresh "${dnf_options[@]}"
   echo "##[endgroup]"
 
   echo "##[group]Install Development Tools"
 
   # Alma wants "Development Tools", Fedora 41 wants "development-tools"
-  if ! sudo dnf group install -y "Development Tools" ; then
+  if ! sudo dnf group install "${dnf_options[@]}" "Development Tools" ; then
     echo "Trying 'development-tools' instead of 'Development Tools'"
-    sudo dnf group install -y development-tools
+    sudo dnf group install "${dnf_options[@]}" development-tools
   fi
 
-  sudo dnf install -y \
+  sudo dnf install "${dnf_options[@]}" \
     acl attr bc bzip2 cryptsetup curl dbench dkms elfutils-libelf-devel fio \
     gdb git jq kernel-rpm-macros ksh libacl-devel libaio-devel \
     libargon2-devel libattr-devel libblkid-devel libcurl-devel libffi-devel \
@@ -169,7 +171,7 @@ case "$1" in
     else
       # Use the release kernel from the cloud image. Fedora updates now
       # install kernels beyond the supported range in META.
-      rhel "kernel-devel-$(uname -r)"
+      rhel "$(uname -r)"
     fi
     sudo dnf install -y libunwind-devel
 

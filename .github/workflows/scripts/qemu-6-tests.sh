@@ -12,61 +12,68 @@ set -eu
 BASE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 
 function prefix() {
-  ID="$1"
-  LINE="$2"
+  local ID="$1" LINE="$2"
+  local CURRENT DIFF H M S CLINE
+  case "$LINE" in
+    Test:*|Test\ *) ;;
+    *)
+      printf "vm%s: %s\n" "$ID" "$LINE"
+      return
+      ;;
+  esac
+
   CURRENT=$(date +%s)
-  TSSTART=$(cat /tmp/tsstart)
   DIFF=$((CURRENT-TSSTART))
   H=$((DIFF/3600))
   DIFF=$((DIFF-(H*3600)))
   M=$((DIFF/60))
   S=$((DIFF-(M*60)))
 
-  CTR=$(cat /tmp/ctr)
-  echo $LINE| grep -q "^Test[: ]" && CTR=$((CTR+1)) && echo $CTR > /tmp/ctr
-
-  COLOR="$BASE/scripts/zfs-tests-color.sh"
-  CLINE=$(echo $LINE| grep "^Test[ :]" | sed -e 's|/usr/local|/usr|g' \
-    | sed -e 's| /usr/share/zfs/zfs-tests/tests/| |g' | "$COLOR")
-  if [ -z "$CLINE" ]; then
-    printf "vm${ID}: %s\n" "$LINE"
-  else
-    # [vm2: 00:15:54  256] Test: functional/checksum/setup (run as root) [00:00] [PASS]
-    printf "[vm${ID}: %02d:%02d:%02d %4d] %s\n" \
-      "$H" "$M" "$S" "$CTR" "$CLINE"
-  fi
+  # Each reader counts only its own tests.
+  CTR=$((CTR+1))
+  CLINE=$(printf '%s\n' "$LINE" | sed -e 's|/usr/local|/usr|g' \
+    -e 's| /usr/share/zfs/zfs-tests/tests/| |g' | "$BASE/scripts/zfs-tests-color.sh")
+  printf "[vm%s: %02d:%02d:%02d %4d] %s\n" \
+    "$ID" "$H" "$M" "$S" "$CTR" "$CLINE"
 }
 
 # called directly on the runner
 if [ -z ${1:-} ]; then
+  set -o pipefail
   cd "/var/tmp"
   source env.txt
-  SSH=$(which ssh)
   TESTS='$HOME/zfs/.github/workflows/scripts/qemu-6-tests.sh'
-  echo 0 > /tmp/ctr
-  date "+%s" > /tmp/tsstart
+  TSSTART=$(date +%s)
+  declare -a test_pids log_pids
 
   for ((i=1; i<=VMs; i++)); do
     IP="192.168.122.1$i"
-    daemonize -c /var/tmp -p vm${i}.pid -o vm${i}log.txt -- \
-      $SSH zfs@$IP $TESTS $OS $i $VMs $CI_TYPE
-    # handly line by line and add info prefix
-    stdbuf -oL tail -fq vm${i}log.txt \
-      | while read -r line; do prefix "$i" "$line"; done &
-    echo $! > vm${i}log.pid
-    # don't mix up the initial --- Configuration --- part
+    log="vm${i}log.txt"
+    : > "$log"
+    ssh "zfs@$IP" "$TESTS" "$OS" "$i" "$VMs" "$CI_TYPE" >> "$log" 2>&1 &
+    test_pids[i]=$!
+    (
+      CTR=0
+      tail --pid="${test_pids[i]}" -n +1 -f "$log" |
+        while IFS= read -r line; do prefix "$i" "$line"; done
+    ) &
+    log_pids[i]=$!
     sleep 0.13
   done
 
-  # wait for all vm's to finish
+  # Wait for every guest even if a log reader exits early or SSH fails.
+  status=0
   for ((i=1; i<=VMs; i++)); do
-    tail --pid=$(cat vm${i}.pid) -f /dev/null
-    pid=$(cat vm${i}log.pid)
-    rm -f vm${i}log.pid
-    kill $pid
+    if ! wait "${test_pids[i]}"; then
+      echo "Test command on vm$i failed. See /var/tmp/vm${i}log.txt." >&2
+      status=1
+    fi
+    if ! wait "${log_pids[i]}"; then
+      echo "Could not stream vm$i test log. See /var/tmp/vm${i}log.txt." >&2
+    fi
   done
 
-  exit 0
+  exit "$status"
 fi
 
 # this part runs inside qemu vm
@@ -110,8 +117,8 @@ fi
 sudo dmesg -c > dmesg-prerun.txt
 mount > mount.txt
 df -h > df-prerun.txt
-$TDIR/zfs-tests.sh -vK -s 3GB -T $TAGS
-RV=$?
+RV=0
+"$TDIR/zfs-tests.sh" -vK -s 3GB -T "$TAGS" || RV=$?
 df -h > df-postrun.txt
 echo $RV > tests-exitcode.txt
 sync

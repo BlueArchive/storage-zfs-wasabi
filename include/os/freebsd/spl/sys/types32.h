@@ -30,7 +30,7 @@
 #ifndef _SPL_TYPES32_H
 #define	_SPL_TYPES32_H
 
-#if __has_include(<sys/abi_compat.h>)
+#if __has_include("sys/abi_compat.h")
 #include <sys/abi_compat.h>
 #endif
 

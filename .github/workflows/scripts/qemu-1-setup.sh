@@ -9,8 +9,9 @@ set -eu
 # install needed packages
 export DEBIAN_FRONTEND="noninteractive"
 sudo apt-get -y update
-sudo apt-get install -y axel cloud-image-utils curl daemonize guestfs-tools \
-  virt-manager xz-utils "linux-modules-extra-$(uname -r)" zfsutils-linux
+sudo apt-get install -y axel cloud-image-utils curl gdisk libvirt-daemon-system \
+  qemu-system-x86 qemu-utils virtinst xz-utils \
+  "linux-modules-extra-$(uname -r)" zfsutils-linux
 
 # generate ssh keys
 rm -f ~/.ssh/id_ed25519

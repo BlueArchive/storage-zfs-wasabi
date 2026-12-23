@@ -29,7 +29,7 @@
 
 #include <sys/inttypes.h>
 #ifdef __FreeBSD__
-#if __has_include(<sys/abi_compat.h>)
+#if __has_include("sys/abi_compat.h")
 #include <sys/abi_compat.h>
 #endif
 #endif
