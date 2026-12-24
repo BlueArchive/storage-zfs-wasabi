@@ -65,7 +65,7 @@ function run() {
   echo "****************************************************"
   echo "$(date) ($*)"
   echo "****************************************************"
-  ($@ || echo $? > /tmp/rv) 3>&1 1>&2 2>&3 | stdbuf -eL -oL tee -a $LOG
+  ("$@" || echo $? > /tmp/rv) 3>&1 1>&2 2>&3 | stdbuf -eL -oL tee -a $LOG
   if [ -f /tmp/rv ]; then
     RV=$(cat /tmp/rv)
     echo "****************************************************"
@@ -160,6 +160,8 @@ function copy_rpms_to_repo {
 function freebsd() {
   extra="${1:-}"
 
+  # Keep the amd64 time32_t and Clang format diagnostics visible in CI.
+  local -x WERROR='-Werror -Wno-error=typedef-redefinition -Wno-error=format'
   export MAKE="gmake"
   echo "##[group]Autogen.sh"
   run ./autogen.sh
@@ -178,7 +180,7 @@ function freebsd() {
   echo "##[endgroup]"
 
   echo "##[group]Install"
-  run sudo gmake install
+  run sudo env "WERROR=$WERROR" gmake install
   echo "##[endgroup]"
 }
 

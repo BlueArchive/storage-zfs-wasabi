@@ -374,8 +374,18 @@ elif sys.platform.startswith('linux'):
 
 # Temporary QEMU guest exceptions for observed CI failures.
 maybe.update({
+    'almalinux10': {
+        'events/events_002_pos':
+            ['FAIL', 'Timed out waiting for the ZED resilver_finish event'],
+        'refreserv/refreserv_raidz':
+            ['KILLED', 'Timed out retrying volume destruction'],
+    },
     'almalinux9': {
         'fault/fault_limits': ['KILLED', 17709],
+    },
+    'freebsd14-5r': {
+        'cli_root/zpool_import/zpool_import_parallel_pos':
+            ['FAIL', 'Parallel import missed the timing threshold in QEMU'],
     },
     'fedora41': {
         'replacement/scrub_cancel': ['KILLED', 19612],

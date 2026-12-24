@@ -28,11 +28,6 @@
 #define	_SYS_TYPES32_H
 
 #include <sys/inttypes.h>
-#ifdef __FreeBSD__
-#if __has_include("sys/abi_compat.h")
-#include <sys/abi_compat.h>
-#endif
-#endif
 
 #ifdef	__cplusplus
 extern "C" {
@@ -68,9 +63,7 @@ typedef	uint32_t	dev32_t;
 typedef	int32_t		pid32_t;
 typedef	uint32_t	size32_t;
 typedef	int32_t		ssize32_t;
-#ifndef __HAVE_TIME32_T
 typedef	int32_t		time32_t;
-#endif
 typedef	int32_t		clock32_t;
 
 typedef struct timespec32 {

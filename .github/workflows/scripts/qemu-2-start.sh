@@ -33,9 +33,10 @@ case "$OS" in
     URL="https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
     ;;
   almalinux10)
-    OSNAME="AlmaLinux 10"
+    OSNAME="AlmaLinux 10 (10.1 kernel)"
     OSv="almalinux9"
-    URL="https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2"
+    # Keep a kernel with the VFS interfaces this branch uses.
+    URL="https://repo.almalinux.org/vault/10.1/cloud/x86_64/images/AlmaLinux-10-GenericCloud-10.1-20251125.0.x86_64.qcow2"
     ;;
   archlinux)
     OSNAME="Archlinux"

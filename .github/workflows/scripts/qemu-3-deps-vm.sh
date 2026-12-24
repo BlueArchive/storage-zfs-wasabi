@@ -72,12 +72,19 @@ function freebsd() {
 
 # common packages for: almalinux, centos, redhat
 function rhel() {
-  local kernel_devel=kernel-devel
+  local -a kernel_devel=(kernel-devel)
   local -a dnf_options=(-y)
-  if [ -n "${1:-}" ]; then
+  if [ -n "${2:-}" ]; then
+    # Install the image kernel's development RPMs from the AlmaLinux vault.
+    sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-10
+    sudo dnf -y --setopt=localpkg_gpgcheck=1 install \
+      "$2/kernel-devel-$1.rpm" "$2/kernel-devel-matched-$1.rpm"
+    kernel_devel=()
+    dnf_options+=('--exclude=kernel,kernel-core,kernel-modules*,kernel-devel*')
+  elif [ -n "${1:-}" ]; then
     # DKMS requires kernel-devel-matched. Keep the release version available
     # while excluding newer kernel packages from the development-tool setup.
-    kernel_devel="kernel-devel-matched-$1"
+    kernel_devel=("kernel-devel-matched-$1")
     dnf_options+=('--setopt=updates.excludepkgs=kernel,kernel-core,kernel-modules*,kernel-devel*')
   fi
 
@@ -102,7 +109,7 @@ function rhel() {
     ncompress libselinux-devel libtirpc-devel libtool libudev-devel \
     libuuid-devel lsscsi mdadm nfs-utils openssl-devel pam-devel pamtester \
     parted perf python3 python3-cffi python3-devel python3-packaging \
-    "$kernel_devel" python3-setuptools qemu-guest-agent rng-tools rpcgen \
+    "${kernel_devel[@]}" python3-setuptools qemu-guest-agent rng-tools rpcgen \
     rpm-build rsync samba sysstat systemd watchdog wget xfsprogs-devel xxhash \
     zlib-devel
   echo "##[endgroup]"
@@ -150,7 +157,12 @@ case "$1" in
     sudo dnf config-manager -y --set-enabled crb
     sudo dnf install -y epel-release
     echo "##[endgroup]"
-    rhel
+    if [[ "$1" == almalinux10 ]]; then
+      rhel "$(uname -r)" \
+        "https://repo.almalinux.org/vault/10.1/AppStream/$(uname -m)/os/Packages"
+    else
+      rhel
+    fi
     echo "##[group]Install kernel-abi-stablelists"
     sudo dnf install -y kernel-abi-stablelists
     echo "##[endgroup]"
