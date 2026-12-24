@@ -1,5 +1,3 @@
-# SPDX-License-Identifier: CDDL-1.0
-
 # Match the expanded RAIDZ checksum failure from CI runs 51609852733
 # and 51620939662. Only use evidence from the final ztest invocation.
 /^[0-9][0-9]\/[0-9][0-9] [0-9:]+ \/usr\/sbin\/ztest / {
