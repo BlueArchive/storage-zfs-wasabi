@@ -11,7 +11,7 @@
 
 set -e
 
-.github/workflows/scripts/qemu-wait-for-vm.sh vm0
+.github/workflows/scripts/qemu-wait-for-vm.sh vm0 300
 
 # SPECIAL CASE:
 #

@@ -979,9 +979,16 @@ zvol_os_clear_private(zvol_state_t *zv)
  * is used to keep the cylinders count reasonable.
  */
 static int
+#ifdef HAVE_BLOCK_DEVICE_OPERATIONS_GETGEO_GENDISK
+zvol_getgeo(struct gendisk *disk, struct hd_geometry *geo)
+#else
 zvol_getgeo(struct block_device *bdev, struct hd_geometry *geo)
+#endif
 {
-	zvol_state_t *zv = bdev->bd_disk->private_data;
+#ifndef HAVE_BLOCK_DEVICE_OPERATIONS_GETGEO_GENDISK
+	struct gendisk *disk = bdev->bd_disk;
+#endif
+	zvol_state_t *zv = disk->private_data;
 	sector_t sectors;
 
 	ASSERT3U(zv->zv_open_count, >, 0);

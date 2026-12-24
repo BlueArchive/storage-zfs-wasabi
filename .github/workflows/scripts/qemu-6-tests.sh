@@ -118,7 +118,7 @@ sudo dmesg -c > dmesg-prerun.txt
 mount > mount.txt
 df -h > df-prerun.txt
 RV=0
-"$TDIR/zfs-tests.sh" -vK -s 3GB -T "$TAGS" || RV=$?
+ZTS_CI_GUEST="$1" "$TDIR/zfs-tests.sh" -vK -s 3GB -T "$TAGS" || RV=$?
 df -h > df-postrun.txt
 echo $RV > tests-exitcode.txt
 sync

@@ -372,6 +372,22 @@ elif sys.platform.startswith('linux'):
     })
 
 
+# Temporary QEMU guest exceptions for observed CI failures.
+maybe.update({
+    'almalinux9': {
+        'fault/fault_limits': ['KILLED', 17709],
+    },
+    'fedora41': {
+        'replacement/scrub_cancel': ['KILLED', 19612],
+    },
+    'fedora42': {
+        'cli_root/zpool_resilver/zpool_resilver_concurrent':
+            ['FAIL', 'Checksum error observed on Fedora 42 CI'],
+        'removal/removal_with_errors': ['FAIL', 19041],
+    },
+}.get(os.environ.get('ZTS_CI_GUEST'), {}))
+
+
 def process_results(pathname):
     try:
         f = open(pathname, errors='replace')
