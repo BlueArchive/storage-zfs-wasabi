@@ -277,6 +277,14 @@ case "$1" in
     ;;
 esac
 
+# Let FreeBSD test clones use their local seed without probing cloud metadata
+# when the build VM reboots without one.
+if [[ "$1" == freebsd* ]]; then
+  sudo mkdir -p /usr/local/etc/cloud/cloud.cfg.d
+  printf '%s\n' 'datasource_list: [NoCloud, None]' \
+    | sudo tee /usr/local/etc/cloud/cloud.cfg.d/99-zfs-ci-datasource.cfg >/dev/null
+fi
+
 # reset cloud-init configuration and poweroff
 sudo cloud-init clean --logs
 sleep 2 && sudo poweroff &
