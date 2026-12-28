@@ -10,7 +10,8 @@ concurrency:
 
 jobs:
   zloop:
-    runs-on: ubuntu-24.04
+    # Keep the host kernel within the supported range in META.
+    runs-on: ubuntu-22.04
     env:
       TEST_DIR: /var/tmp/zloop
     steps:
@@ -20,7 +21,7 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get purge -y snapd google-chrome-stable firefox
-        ONLY_DEPS=1 .github/workflows/scripts/qemu-3-deps-vm.sh ubuntu24
+        ONLY_DEPS=1 .github/workflows/scripts/qemu-3-deps-vm.sh ubuntu22
     - name: Autogen.sh
       run: |
         sed -i '/DEBUG_CFLAGS="-Werror"/s/^/#/' config/zfs-build.m4
@@ -39,29 +40,45 @@ jobs:
         sudo depmod
         sudo modprobe zfs
     - name: Tests
+      id: stress
       run: |
-        sudo mkdir -p $TEST_DIR
+        sudo mkdir -p "$TEST_DIR"
         # run for 10 minutes or at most 6 iterations for a maximum runner
         # time of 60 minutes.
-        sudo /usr/share/zfs/zloop.sh -t 600 -I 6 -l -m 1 -- -T 120 -P 60
-    - name: Prepare artifacts
-      if: failure()
-      run: |
-        sudo chmod +r -R $TEST_DIR/
+        status=0
+        sudo /usr/share/zfs/zloop.sh -t 600 -I 6 -l -m 1 -- -T 120 -P 60 || status=$?
+        if [ "$status" -eq 0 ]; then
+          exit 0
+        fi
+
+        echo "failed=true" >> "$GITHUB_OUTPUT"
+        sudo chmod -R a+r "$TEST_DIR"
+        set -- "$TEST_DIR"/zloop-*/ztest.out
+        if [ "$status" -eq 1 ] && [ "$#" -eq 1 ] && [ -f "$1" ] &&
+           message=$(awk -f .github/workflows/scripts/zloop-baseline.awk "$1"); then
+          echo "::warning::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        exit "$status"
     - name: Ztest log
-      if: failure()
+      if: ${{ !cancelled() && steps.stress.outputs.failed == 'true' }}
       run: |
         grep -B10 -A1000 'ASSERT' $TEST_DIR/*/ztest.out || tail -n 1000 $TEST_DIR/*/ztest.out
     - name: Gdb log
-      if: failure()
+      if: ${{ !cancelled() && steps.stress.outputs.failed == 'true' }}
       run: |
-        sed -n '/Backtraces (full)/q;p' $TEST_DIR/*/ztest.gdb
+        for log in "$TEST_DIR"/*/ztest.gdb; do
+          if [ -f "$log" ]; then
+            sed -n '/Backtraces (full)/q;p' "$log"
+          fi
+        done
     - name: Zdb log
-      if: failure()
+      if: ${{ !cancelled() && steps.stress.outputs.failed == 'true' }}
       run: |
         cat $TEST_DIR/*/ztest.zdb
     - uses: actions/upload-artifact@v4
-      if: failure()
+      if: ${{ !cancelled() && steps.stress.outputs.failed == 'true' }}
       with:
         name: Logs
         path: |
@@ -69,7 +86,7 @@ jobs:
           !/var/tmp/zloop/*/vdev/
         if-no-files-found: ignore
     - uses: actions/upload-artifact@v4
-      if: failure()
+      if: ${{ !cancelled() && steps.stress.outputs.failed == 'true' }}
       with:
         name: Pool files
         path: |

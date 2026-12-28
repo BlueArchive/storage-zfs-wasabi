@@ -7,16 +7,19 @@
 
 set -eu
 
+BASE="${GITHUB_WORKSPACE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
+
 # read our defined variables
 cd /var/tmp
+test -f env.txt || exit 0
 source env.txt
 
 mkdir -p $RESPATH
 
-# check if building the module has failed
-if [ -z ${VMs:-} ]; then
+# If an earlier step failed, preserve host logs without contacting test VMs.
+if [ "$1" != success ]; then
   cd $RESPATH
-  echo ":exclamation: ZFS module didn't build successfully :exclamation:" \
+  echo ":exclamation: The workflow stopped before the test VMs were ready." \
     | tee summary.txt | tee /tmp/summary.txt
   cp /var/tmp/*.txt .
   tar cf /tmp/qemu-$OS.tar -C $RESPATH -h . || true
@@ -24,7 +27,6 @@ if [ -z ${VMs:-} ]; then
 fi
 
 # build was okay
-BASE="$HOME/work/zfs/zfs"
 MERGE="$BASE/.github/workflows/scripts/merge_summary.awk"
 
 # catch result files of testings (vm's should be there)
@@ -68,14 +70,14 @@ for ((i=1; i<=VMs; i++)); do
   fileC="/tmp/vm${i}log.txt"
   if [ -s $file ]; then
     cat $file >> summary
-    cat $file | $BASE/scripts/zfs-tests-color.sh > $fileC
+    cat $file | "$BASE/scripts/zfs-tests-color.sh" > $fileC
   fi
 done
 
 # create summary of tests
 if [ -s summary ]; then
-  $MERGE summary | grep -v '^/' > summary.txt
-  $MERGE summary | $BASE/scripts/zfs-tests-color.sh > /tmp/summary.txt
+  "$MERGE" summary | grep -v '^/' > summary.txt
+  "$MERGE" summary | "$BASE/scripts/zfs-tests-color.sh" > /tmp/summary.txt
   rm -f summary
 else
   touch summary.txt /tmp/summary.txt
@@ -102,7 +104,7 @@ cat summary.txt \
   SIZE=$((SIZE/1024))
   # Test Summary:
   echo "##[group]$t ($SIZE KiB)" >> /tmp/failed.txt
-  cat /tmp/fail.txt | $BASE/scripts/zfs-tests-color.sh >> /tmp/failed.txt
+  cat /tmp/fail.txt | "$BASE/scripts/zfs-tests-color.sh" >> /tmp/failed.txt
   echo "##[endgroup]" >> /tmp/failed.txt
   # Job Summary:
   echo -e "\n<details>\n<summary>$t ($SIZE KiB)</summary><pre>" >> failed.txt

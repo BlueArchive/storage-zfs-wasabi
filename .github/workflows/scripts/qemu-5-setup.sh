@@ -33,14 +33,35 @@ sudo zfs snapshot zpool/openzfs@now
 
 # setup the testing vm's
 PUBKEY=$(cat ~/.ssh/id_ed25519.pub)
+GUEST_SHELL="$BASH"
+if [[ "$OS" == freebsd* ]]; then
+  GUEST_SHELL="/usr/local/bin/bash"
+fi
+
+volume_options=()
+if [[ "$OS" == ubuntu24 ]]; then
+  # Use the same whole-device mode as the Noble build VM.
+  volume_options=(-o volmode=dev)
+fi
 
 # start testing VMs
 for ((i=1; i<=VMs; i++)); do
   echo "Creating disk for vm$i..."
   DISK="/dev/zvol/zpool/vm$i"
   FORMAT="raw"
-  sudo zfs clone zpool/openzfs@now zpool/vm$i-system
+  sudo zfs clone "${volume_options[@]}" zpool/openzfs@now zpool/vm$i-system
   sudo zfs create -ps -b 64k -V 64g zpool/vm$i-tests
+
+  if [[ "$OS" == ubuntu24 ]]; then
+    if ! timeout 15s bash -c 'until [[ -b "$1" ]]; do sleep 0.2; done' \
+        bash "$DISK-system" ||
+       ! sudo udevadm settle --timeout=15 ||
+       [[ $(lsblk -dn -o TYPE "$DISK-system") != disk ]]; then
+      echo "Noble boot volume does not resolve to a whole disk: $DISK-system" >&2
+      ls -l "$DISK-system" >&2
+      exit 1
+    fi
+  fi
 
   cat <<EOF > /tmp/user-data
 #cloud-config
@@ -49,10 +70,10 @@ fqdn: vm$i
 
 users:
 - name: root
-  shell: $BASH
+  shell: $GUEST_SHELL
 - name: zfs
   sudo: ALL=(ALL) NOPASSWD:ALL
-  shell: $BASH
+  shell: $GUEST_SHELL
   ssh_authorized_keys:
     - $PUBKEY
 

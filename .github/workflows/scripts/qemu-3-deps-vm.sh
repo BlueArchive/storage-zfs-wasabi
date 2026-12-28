@@ -27,6 +27,12 @@ function archlinux() {
 function debian() {
   export DEBIAN_FRONTEND="noninteractive"
 
+  if [ "$1" = debian11 ]; then
+    # Bullseye's security packages moved to the Debian archive.
+    sudo sed -i -E '/bullseye-security/s@(security.debian.org|deb.debian.org)/debian-security@archive.debian.org/debian-security@' \
+      /etc/apt/sources.list
+  fi
+
   echo "##[group]Running apt-get update+upgrade"
   sudo apt-get update -y
   sudo apt-get upgrade -y
@@ -52,40 +58,58 @@ function freebsd() {
   echo "##[group]Install Development Tools"
   sudo pkg install -y autoconf automake autotools base64 checkbashisms fio \
     gdb gettext gettext-runtime git gmake gsed jq ksh93 lcov libtool lscpu \
-    pkgconf python python3 pamtester pamtester qemu-guest-agent rsync xxhash
-  sudo pkg install -xy \
-    '^samba4[[:digit:]]+$' \
-    '^py3[[:digit:]]+-cffi$' \
-    '^py3[[:digit:]]+-sysctl$' \
-    '^py3[[:digit:]]+-setuptools$' \
-    '^py3[[:digit:]]+-packaging$'
+    pkgconf python3 pamtester qemu-guest-agent rsync xxhash
+  sudo pkg install -xy '^samba4[[:digit:]]+$'
+
+  # Match the modules to python3, which is the interpreter configure uses.
+  local python_pkg
+  python_pkg=$(python3 -c 'import sys; print("py%d%d" % sys.version_info[:2])')
+  sudo pkg install -y "$python_pkg-cffi" "$python_pkg-sysctl" \
+    "$python_pkg-setuptools" "$python_pkg-packaging"
+  python3 -c 'import cffi, packaging, setuptools, sysctl'
   echo "##[endgroup]"
 }
 
 # common packages for: almalinux, centos, redhat
 function rhel() {
+  local -a kernel_devel=(kernel-devel)
+  local -a dnf_options=(-y)
+  if [ -n "${2:-}" ]; then
+    # Install the image kernel's development RPMs from the AlmaLinux vault.
+    sudo rpm --import "/etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-$3"
+    sudo dnf -y --setopt=localpkg_gpgcheck=1 install \
+      "$2/kernel-devel-$1.rpm" "$2/kernel-devel-matched-$1.rpm"
+    kernel_devel=()
+    dnf_options+=('--exclude=kernel,kernel-core,kernel-modules*,kernel-devel*')
+  elif [ -n "${1:-}" ]; then
+    # DKMS requires kernel-devel-matched. Keep the release version available
+    # while excluding newer kernel packages from the development-tool setup.
+    kernel_devel=("kernel-devel-matched-$1")
+    dnf_options+=('--setopt=updates.excludepkgs=kernel,kernel-core,kernel-modules*,kernel-devel*')
+  fi
+
   echo "##[group]Running dnf update"
   echo "max_parallel_downloads=10" | sudo -E tee -a /etc/dnf/dnf.conf
   sudo dnf clean all
-  sudo dnf update -y --setopt=fastestmirror=1 --refresh
+  sudo dnf update --setopt=fastestmirror=1 --refresh "${dnf_options[@]}"
   echo "##[endgroup]"
 
   echo "##[group]Install Development Tools"
 
   # Alma wants "Development Tools", Fedora 41 wants "development-tools"
-  if ! sudo dnf group install -y "Development Tools" ; then
+  if ! sudo dnf group install "${dnf_options[@]}" "Development Tools" ; then
     echo "Trying 'development-tools' instead of 'Development Tools'"
-    sudo dnf group install -y development-tools
+    sudo dnf group install "${dnf_options[@]}" development-tools
   fi
 
-  sudo dnf install -y \
+  sudo dnf install "${dnf_options[@]}" \
     acl attr bc bzip2 cryptsetup curl dbench dkms elfutils-libelf-devel fio \
     gdb git jq kernel-rpm-macros ksh libacl-devel libaio-devel \
     libargon2-devel libattr-devel libblkid-devel libcurl-devel libffi-devel \
     ncompress libselinux-devel libtirpc-devel libtool libudev-devel \
     libuuid-devel lsscsi mdadm nfs-utils openssl-devel pam-devel pamtester \
     parted perf python3 python3-cffi python3-devel python3-packaging \
-    kernel-devel python3-setuptools qemu-guest-agent rng-tools rpcgen \
+    "${kernel_devel[@]}" python3-setuptools qemu-guest-agent rng-tools rpcgen \
     rpm-build rsync samba sysstat systemd watchdog wget xfsprogs-devel xxhash \
     zlib-devel
   echo "##[endgroup]"
@@ -133,7 +157,18 @@ case "$1" in
     sudo dnf config-manager -y --set-enabled crb
     sudo dnf install -y epel-release
     echo "##[endgroup]"
-    rhel
+    case "$1" in
+      almalinux9) vault_release=9.8 ;;
+      almalinux10) vault_release=10.1 ;;
+      *) vault_release="" ;;
+    esac
+    if [[ -n "$vault_release" ]]; then
+      rhel "$(uname -r)" \
+        "https://repo.almalinux.org/vault/$vault_release/AppStream/$(uname -m)/os/Packages" \
+        "${vault_release%%.*}"
+    else
+      rhel
+    fi
     echo "##[group]Install kernel-abi-stablelists"
     sudo dnf install -y kernel-abi-stablelists
     echo "##[endgroup]"
@@ -143,13 +178,19 @@ case "$1" in
     ;;
   debian*)
     echo 'debconf debconf/frontend select Noninteractive' | sudo debconf-set-selections
-    debian
+    debian "$1"
     echo "##[group]Install Debian specific"
     sudo apt-get install -yq linux-perf dh-sequence-dkms
     echo "##[endgroup]"
     ;;
   fedora*)
-    rhel
+    if [ -n "${2:-}" ]; then
+      rhel
+    else
+      # Use the release kernel from the cloud image. Fedora updates now
+      # install kernels beyond the supported range in META.
+      rhel "$(uname -r)"
+    fi
     sudo dnf install -y libunwind-devel
 
     # Fedora 42+ moves /usr/bin/script from 'util-linux' to 'util-linux-script'
@@ -167,7 +208,7 @@ case "$1" in
     tumbleweed
     ;;
   ubuntu*)
-    debian
+    debian "$1"
     echo "##[group]Install Ubuntu specific"
     sudo apt-get install -yq linux-tools-common libtirpc-dev \
       linux-modules-extra-$(uname -r)
@@ -253,6 +294,14 @@ case "$1" in
     echo "##[endgroup]"
     ;;
 esac
+
+# Let FreeBSD test clones use their local seed without probing cloud metadata
+# when the build VM reboots without one.
+if [[ "$1" == freebsd* ]]; then
+  sudo mkdir -p /usr/local/etc/cloud/cloud.cfg.d
+  printf '%s\n' 'datasource_list: [NoCloud, None]' \
+    | sudo tee /usr/local/etc/cloud/cloud.cfg.d/99-zfs-ci-datasource.cfg >/dev/null
+fi
 
 # reset cloud-init configuration and poweroff
 sudo cloud-init clean --logs

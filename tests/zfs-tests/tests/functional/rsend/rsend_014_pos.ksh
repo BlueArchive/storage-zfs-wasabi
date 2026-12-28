@@ -31,8 +31,20 @@
 
 verify_runnable "both"
 
+function cleanup
+{
+	# Restore the source pool even when a send or receive fails.
+	if poolexists "$POOL" && [[ $(get_pool_prop readonly "$POOL") == on ]]; then
+		log_must_busy zpool export "$POOL"
+	fi
+	if ! poolexists "$POOL"; then
+		log_must zpool import "$POOL"
+	fi
+	cleanup_pool "$POOL2"
+}
+
 log_assert "zfs send will work on filesystems and volumes in a read-only pool."
-log_onexit cleanup_pool $POOL2
+log_onexit cleanup
 
 log_must zpool export $POOL
 log_must zpool import -o readonly=on $POOL

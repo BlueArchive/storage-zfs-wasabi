@@ -41,6 +41,8 @@ jobs:
         make -j$(nproc) --no-print-directory --silent
     - name: Checkstyle
       run: |
+        # Configure expands the checkout path in this generated file.
+        printf '%s\n' '[flake8]' 'per-file-ignores = contrib/pyzfs/setup.py:E501' > .flake8
         make -j$(nproc) --no-print-directory --silent checkstyle
     - name: Lint
       run: |

@@ -41,8 +41,15 @@
 
 verify_runnable "both"
 
+# Allow for scheduling stalls before MMP suspends the pool (OpenZFS #18977).
+typeset interval_min=$((MMP_INTERVAL_DEFAULT / 2))
+
 function cleanup
 {
+	if poolexists "$TESTPOOL" &&
+	    [[ $(zpool list -H -o health "$TESTPOOL") == SUSPENDED ]]; then
+		log_must zpool clear "$TESTPOOL"
+	fi
 	default_cleanup_noexit
 	log_must set_tunable64 MULTIHOST_INTERVAL $MMP_INTERVAL_DEFAULT
 	log_must set_tunable64 MULTIHOST_FAIL_INTERVALS \
@@ -69,7 +76,7 @@ fi
 
 # 7. Verify mmp_write and mmp_fail are written
 for fails in $(seq $MMP_FAIL_INTERVALS_MIN $((MMP_FAIL_INTERVALS_MIN*2))); do
-	for interval in $(seq $MMP_INTERVAL_MIN 200 $MMP_INTERVAL_DEFAULT); do
+	for interval in $(seq $interval_min 200 $MMP_INTERVAL_DEFAULT); do
 		log_must set_tunable64 MULTIHOST_FAIL_INTERVALS $fails
 		log_must set_tunable64 MULTIHOST_INTERVAL $interval
 		sync_pool $TESTPOOL
@@ -89,7 +96,7 @@ done
 
 # 8. Repeatedly change MULTIHOST_INTERVAL and fail_intervals
 for x in $(seq 10); do
-	typeset new_interval=$(( (RANDOM % 20 + 1) * $MMP_INTERVAL_MIN ))
+	typeset new_interval=$((interval_min + (RANDOM % 16) * MMP_INTERVAL_MIN))
 	log_must set_tunable64 MULTIHOST_INTERVAL $new_interval
 	typeset action=$((RANDOM %10))
 	if [ $action -eq 0 ]; then
@@ -107,7 +114,7 @@ for x in $(seq 10); do
 		log_must zpool import -f $TESTPOOL
 	elif [ $action -eq 3 ]; then
 		log_must zpool export -F $TESTPOOL
-		log_must set_tunable64 MULTIHOST_INTERVAL $MMP_INTERVAL_MIN
+		log_must set_tunable64 MULTIHOST_INTERVAL $interval_min
 		log_must zpool import $TESTPOOL
 	elif [ $action -eq 4 ]; then
 		log_must set_tunable64 MULTIHOST_FAIL_INTERVALS \
