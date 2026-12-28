@@ -384,6 +384,8 @@ def lzc_send_translate_error(ret, snapname, fromsnap, fd, flags):
             raise lzc_exc.NameTooLong(fromsnap)
         else:
             raise lzc_exc.NameTooLong(snapname)
+    if ret == zfs_errno.ZFS_ERR_STREAM_LARGE_MICROZAP:
+        raise lzc_exc.StreamLargeMicrozap()
     raise lzc_exc.StreamIOError(ret)
 
 
