@@ -8012,10 +8012,17 @@ spa_make_readonly(spa_t *spa)
 		return (SET_ERROR(EBUSY));
 	}
 	spa->spa_is_exporting = B_TRUE;
-	spa->spa_export_thread = curthread;
+
+	/* hold the spa before dropping the lock to call async_suspend */
+	spa_open_ref(spa, FTAG);
 	mutex_exit(&spa_namespace_lock);
 
 	spa_async_suspend(spa);
+
+	mutex_enter(&spa_namespace_lock);
+	spa->spa_export_thread = curthread;
+	spa_close(spa, FTAG); /* we can release the hold now */
+	mutex_exit(&spa_namespace_lock);
 
 	/* check that we're still in a good state */
 	if (spa_make_readonly_blocked(spa, B_FALSE)) {
