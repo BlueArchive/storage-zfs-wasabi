@@ -6463,27 +6463,22 @@ spa_make_writeable(spa_t *spa)
 	if (error != 0)
 		goto err;
 
-	mutex_enter(&spa_namespace_lock);
 	spa_config_exit(spa, SCL_STATE_ALL, spa);
-	spa_config_enter(spa, SCL_STATE_ALL, spa, RW_WRITER);
-	mutex_exit(&spa_namespace_lock);
 
 	spa_import_progress_add(spa);
-	vdev_reopen(spa->spa_root_vdev);
 
+	spa_config_enter(spa, SCL_STATE_ALL, spa, RW_WRITER);
+	vdev_reopen(spa->spa_root_vdev);
 	vdev_dtl_reassess(spa->spa_root_vdev, 0, 0, B_FALSE, B_FALSE);
-	mutex_enter(&spa_namespace_lock);
 	spa_config_exit(spa, SCL_STATE_ALL, spa);
-	spa_config_enter(spa, SCL_STATE_ALL | SCL_CONFIG, spa, RW_READER);
-	mutex_exit(&spa_namespace_lock);
+
 	mmp_thread_stop(spa);
-	spa_load_writeable(spa, B_FALSE, B_FALSE, B_TRUE);
+	spa_load_writeable(spa, B_FALSE, B_FALSE, B_FALSE);
 
 	/*
 	 * Update the config cache to include the newly-imported pool.
 	 */
 	mutex_enter(&spa_namespace_lock);
-	spa_config_exit(spa, SCL_STATE_ALL | SCL_CONFIG, spa);
 	spa->spa_load_thread = NULL;
 	spa_config_update(spa, SPA_CONFIG_UPDATE_POOL);
 	cv_broadcast(&spa_namespace_cv);
@@ -6542,15 +6537,13 @@ err:
 		spa->spa_spares.sav_vdevs = NULL;
 	}
 	spa_condense_fini(spa);
-	mutex_enter(&spa_namespace_lock);
 	spa_config_exit(spa, SCL_STATE_ALL, spa);
+
+err2:
+	mutex_enter(&spa_namespace_lock);
 	spa->spa_load_thread = NULL;
 	cv_broadcast(&spa_namespace_cv);
 	mutex_exit(&spa_namespace_lock);
-	spa->spa_load_state = SPA_LOAD_NONE;
-	return (error);
-err2:
-	spa->spa_load_thread = NULL;
 	spa->spa_load_state = SPA_LOAD_NONE;
 	return (error);
 }
