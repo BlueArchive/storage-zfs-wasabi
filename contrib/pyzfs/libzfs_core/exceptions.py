@@ -359,6 +359,14 @@ class StreamTruncated(ZFSError):
     message = "incomplete stream"
 
 
+class StreamLargeMicrozap(ZFSError):
+    errno = zfs_errno.ZFS_ERR_STREAM_LARGE_MICROZAP
+    message = (
+        "source snapshot contains large microzaps, "
+        "need large block or raw to generate stream"
+    )
+
+
 class ReceivePropertyFailure(MultipleOperationsFailure):
     message = "Receiving of properties failed for one or more reasons"
 
